@@ -10,7 +10,7 @@ cowork:
 
 Produce a **client-facing weekly status report** for each configured client and prepare it as a clean, branded HTML email draft, grounded entirely in that week's meetings and correspondence, never invented.
 
-This skill is **self-contained and portable**. It does not depend on any other skill and stores each user's settings in its own folder, so every teammate can set it up for their own clients.
+This skill is **self-contained and portable**. It does not depend on any other skill and keeps each user's settings in their own OneDrive profile folder, outside the skill, so every teammate can set it up for their own clients.
 
 **Everything is a draft.** This skill never sends email. It prepares drafts in the user's Outlook for them to read and send.
 
@@ -55,9 +55,9 @@ Run setup when the user invokes the skill for a client with **no saved profile**
 
    Resolve every chosen person to a real address (recipients) or full display name (People row) before saving.
 4. **Pin the Power BI project.** Locate the firm's **PM Reports** model once, here at setup, with `SearchM365(sources=["powerbi"])`. Save the model id as `powerbi_report` and the row/project identifier this client's hours live under as `powerbi_project`. `powerbi_project` names **one project**, never the whole client: a client can have several projects, and the hours read must not mix them. When the engagement is managed services, put the candidate project in front of the user and confirm it is the managed services project before saving. **Do not defer this to the weekly run.** The Power BI connection is intermittent, so a failed or empty lookup is retried exactly as in *Pull project hours* (Generating a Report, step 6) before you conclude anything. If the project still cannot be found, tell the user and ask: *Try again now* (default) · *Save without the Power BI project for now* (the weekly run will look it up and write it back) · *Leave hours off this client's report*. Save `show_hours: false` **only** when the user picks that last option; never because a lookup failed.
-5. **Save the profile** to `clients/<client-slug>.md` (format below).
-6. **Make sure the weekly task exists.** Decide from the `clients/` folder, not from `GetScheduledPrompts` alone: that call may only show this session's tasks, so an empty result does not prove the task is missing. One task total, for all clients.
-   - **`clients/_schedule.md` exists** → the task is already set up. Change nothing.
+5. **Save the profile** to `<client-slug>.md` in the profile folder (see *Client Profiles*; format below).
+6. **Make sure the weekly task exists.** Decide from the profile folder, not from `GetScheduledPrompts` alone: that call may only show this session's tasks, so an empty result does not prove the task is missing. One task total, for all clients.
+   - **`_schedule.md` exists in the profile folder** → the task is already set up. Change nothing.
    - **No marker, and the profile just saved is the only client profile** → this is the user's first setup, so no weekly task can exist yet. Create it now (see *Scheduling*) and write the marker. Do not ask first, and do not skip it because existing schedules are not visible.
    - **No marker, but other client profiles exist** → these clients were set up before the marker existed. Call `GetScheduledPrompts`; if the batch task appears, write the marker and change nothing. If it does not, ask once: *"Do you already have the Friday weekly status run in Cowork's scheduled tasks?"* Yes → write the marker. No → create the task and write the marker.
 7. **Confirm in plain language**: *"All set. Acme joins the Friday 9 AM run, and I'll have a draft waiting for your review, copying [CC team] and BCC'ing the NetSuite project record. You can also ask for it anytime with 'weekly status for Acme'."* Leave the NetSuite clause out when no record address was saved. When step 6 created the task, add: *"I also created the weekly Friday 9 AM run, which drafts a report for every client you set up."*
@@ -68,9 +68,13 @@ After setup, a report needs only the client name, or nothing at all on the batch
 
 ## Client Profiles
 
-One file per client in this skill's `clients/` subfolder, so settings persist between runs. The folder is the skill's settings store and **ships empty**: profiles are each user's own and are not shared when the skill is. A teammate who installs this skill gets a blank `clients/` folder and runs their own setup.
+One file per client, so settings persist between runs.
 
-**What counts as a client profile:** every `.md` file in `clients/` except `README.md` and any file whose name starts with `_`. The batch run, and the "only client profile" check in setup step 6, use this definition. `clients/_schedule.md` is the scheduling marker, not a client (see *Scheduling*).
+**The profile folder** is `Documents/Cowork/profiles/weekly-status-report/` in the signed-in user's OneDrive. Read and write it with the file tools that reach the user's OneDrive; if those can't, use `CallGraph` on `/me/drive/root:/Documents/Cowork/profiles/weekly-status-report/{file name}:/content` (GET to read, PUT with `Content-Type: text/markdown` to save) and `/me/drive/root:/Documents/Cowork/profiles/weekly-status-report:/children` to list it. Create the folder on the first save. Never save a profile or `_schedule.md` inside this skill's own folder: profiles are each user's own, and the skill, which can be shared as a plugin link, must hold no client data.
+
+**Moving from an older version.** Earlier versions kept these files in a `clients/` folder inside the skill. If the profile folder has no client profiles but the skill's `clients/` folder does, copy every `.md` file except `README.md` into the profile folder, read the copies back to confirm them, and tell the user the old copies can be deleted. Do this once, before anything else.
+
+**What counts as a client profile:** every `.md` file in the profile folder except `README.md` and any file whose name starts with `_`. The batch run, and the "only client profile" check in setup step 6, use this definition. `_schedule.md` is the scheduling marker, not a client (see *Scheduling*).
 
 ```markdown
 ---
@@ -350,8 +354,8 @@ Open action items and the next checkpoint look forward, so they stay in future t
 **One task, not one per client.** Create it with `SetupScheduledPrompt` the first time any client is configured, weekly on **Friday at 9:00 AM** local unless the user asks for another time. Setup step 6 decides whether to create it; follow that rule rather than stopping to ask on a first setup.
 
 - Make the task description self-contained: it should say to run the weekly status report for **every client with a saved profile**, per this skill, preparing a draft for each.
-- Do not name clients in the schedule. The run reads them from the `clients/` folder, so adding a client never means touching the task.
-- **Write the marker every time the task is created or confirmed.** Save `clients/_schedule.md` with the schedule, so later setups know the task exists even when `GetScheduledPrompts` cannot see it. Two batch tasks would produce two sets of drafts, and the marker is what prevents that.
+- Do not name clients in the schedule. The run reads them from the profile folder, so adding a client never means touching the task.
+- **Write the marker every time the task is created or confirmed.** Save `_schedule.md` in the profile folder with the schedule, so later setups know the task exists even when `GetScheduledPrompts` cannot see it. Two batch tasks would produce two sets of drafts, and the marker is what prevents that.
 
   ```markdown
   ---
@@ -376,4 +380,4 @@ Scheduled runs are safe unattended because the skill only ever drafts.
 - **Confirm, don't infer.** Every field that reaches the report — recipients, CC, and the People row — is confirmed with the user at setup. If a value is missing or uncertain at run time, ask once and write it back to the profile rather than guessing or shipping a blank.
 - **Retrieve once.** One calendar pull per run, one source per meeting, one Inbox query, one Sent Items query, and one Teams chat pass. Retrieval is what this costs to run. The one exception is a **failed** Power BI read, which is retried as *Pull project hours* describes; a successful read is never repeated.
 - **A failed read is never a preference.** Hours that could not be read become the connection-error notice, not hidden tiles, and nothing about the failure is saved to the profile.
-- **Portable.** Keep settings in `clients/`, and keep the skill free of personal data and of references to other skills, so it can be deployed across the team.
+- **Portable.** Keep settings in the user's OneDrive profile folder, and keep the skill free of personal data and of references to other skills, so it can be deployed across the team.

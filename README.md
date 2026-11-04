@@ -13,16 +13,15 @@ A Microsoft Copilot Cowork skill that drafts the weekly client status report. It
    ![Upload skill button in Copilot Cowork's Customize > Skills screen](docs/upload-skill.png)
 
 4. Upload the zip from step 1.
-5. Run it for a client for the first time; it will walk you through one-time setup (point of contact, internal CC, Power BI project) and save your own profile under `clients/`.
+5. Run it for a client for the first time; it will walk you through one-time setup (point of contact, internal CC, Power BI project) and save your own profile in your OneDrive at `Documents/Cowork/profiles/weekly-status-report/`.
 
-Your client profiles never leave your own copy: the `clients/` folder ships empty and is gitignored, so nothing you configure gets shared back here.
+Your client profiles live in your own OneDrive, outside the skill. They are never part of the skill, so sharing or updating the skill never shares or overwrites your settings.
 
 ## What's in this repo
 
 - `SKILL.md` — the skill's instructions
 - `scripts/build_report.py` — the HTML renderer
 - `templates/weekly-status-template.html` — the branded email template
-- `clients/` — where your own client profiles get saved (empty here on purpose)
 
 ## Updates
 
