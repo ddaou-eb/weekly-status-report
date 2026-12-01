@@ -55,15 +55,11 @@ content.json schema (all keys optional unless noted):
                                             # the PM to delete it or re-run before sending.
                                             # With show_hours on, every hours value blank and
                                             # no hours_error fails the build
-  "managed_services": false,                # true -> managed services tiles instead:
-  "monthly_budget_hours": "30",             #   row 1: Monthly Hours, Used This Month (red
-  "month_hours_used": "12.5",               #   when over), Remaining. No rollover.
+  "managed_services": false,                # true -> three current-month tiles instead:
+  "monthly_budget_hours": "30",             #   Monthly Budget, Used This Month (red when
+  "month_hours_used": "12.5",               #   over budget), Remaining. No rollover.
   "hours_as_of": "October 9, 2026",         #   date the hours were pulled; required
                                             #   whenever month_hours_used is given.
-                                            #   row 2: Agreement Hours (est_hours), Used to
-                                            #   Date (act_hours, red when over), % of
-                                            #   Agreement Used (computed). Dropped when both
-                                            #   est_hours and act_hours are blank.
                                             #   Also relabels the header and summary.
   "completion_short": "Sep 30",
   "completion_label": "Est. Go Live",       # 4th tile's caption; defaults to "Est. Go Live"
@@ -556,44 +552,9 @@ def fmt_hours(n):
     return "{:.2f}".format(n).rstrip("0").rstrip(".")
 
 
-MS_GREY = dict(bg="#F6F6F6", border="border:1px solid #E4E7EC;", num="#0E172D", cap="#6C7884")
-MS_NAVY = dict(bg="#0E172D", border="", num="#6EDC82", cap="#AAB6C6")
-
-
-def ms_tile_row(first, second, third):
-    """One row of three tiles; each argument is (value, label, colours)."""
-    tiles = "".join(
-        MS_TILE.format(w=w, pad=pad, value=value, label=label, **colours)
-        for (value, label, colours), (w, pad) in zip(
-            (first, second, third), (("33%", "0 5px 0 0"), ("34%", "0 5px"), ("33%", "0 0 0 5px"))))
-    return ('    <table role="presentation" style="width:100%;border-collapse:collapse;">\n'
-            '    <tbody><tr>\n' + tiles + '    </tr>\n    </tbody></table>')
-
-
-def agreement_row_html(content):
-    """Agreement to date: the managed services project's Estimated Hours (the agreement
-    total) and Actual Hours (used since the agreement started), from PM Reports. Dropped
-    when neither was supplied, so profiles without an agreement total read as before."""
-    total_raw = str(content.get("est_hours") or "").strip()
-    used_raw = str(content.get("act_hours") or "").strip()
-    if not total_raw and not used_raw:
-        return ""
-    total = hours_number("est_hours", total_raw) if total_raw else None
-    used = hours_number("act_hours", used_raw) if used_raw else None
-    both = total is not None and used is not None
-    pct = "{:.0f}%".format(used / total * 100) if both and total > 0 else ""
-    over = both and used > total
-    return '\n    <div style="height:10px;line-height:10px;font-size:0;">&nbsp;</div>\n' + ms_tile_row(
-        (txt(fmt_hours(total)) if total is not None else DASH, "Agreement Hours", MS_GREY),
-        (txt(fmt_hours(used)) if used is not None else DASH, "Used to Date",
-         dict(MS_GREY, num=OVER_BUDGET_RED if over else "#0E172D")),
-        (txt(pct) or DASH, "% of Agreement Used", MS_NAVY))
-
-
 def managed_tiles_html(content):
-    """Managed services stat tiles. Row one is the current calendar month against a
-    fixed monthly allocation; the firm's rollover policy is deliberately ignored.
-    Row two, when supplied, is the agreement to date."""
+    """Managed services stat tiles: the current calendar month only, against a
+    fixed monthly budget. The firm's rollover policy is deliberately ignored."""
     budget_raw = str(content.get("monthly_budget_hours") or "").strip()
     used_raw = str(content.get("month_hours_used") or "").strip()
     budget = hours_number("monthly_budget_hours", budget_raw) if budget_raw else None
@@ -605,18 +566,23 @@ def managed_tiles_html(content):
 
     over = budget is not None and used is not None and used > budget
     remaining = fmt_hours(max(budget - used, 0)) if budget is not None and used is not None else ""
-    month_row = ms_tile_row(
-        (txt(fmt_hours(budget)) if budget is not None else DASH, "Monthly Hours", MS_GREY),
-        (txt(fmt_hours(used)) if used is not None else DASH, "Used This Month",
-         dict(MS_GREY, num=OVER_BUDGET_RED if over else "#0E172D")),
-        (txt(remaining) or DASH, "Remaining", MS_NAVY))
+    grey = dict(bg="#F6F6F6", border="border:1px solid #E4E7EC;", num="#0E172D", cap="#6C7884")
+    tiles = (
+        MS_TILE.format(w="33%", pad="0 5px 0 0", value=txt(fmt_hours(budget)) if budget is not None else DASH,
+                       label="Monthly Budget", **grey)
+        + MS_TILE.format(w="34%", pad="0 5px", value=txt(fmt_hours(used)) if used is not None else DASH,
+                         label="Used This Month", **dict(grey, num=OVER_BUDGET_RED if over else "#0E172D"))
+        + MS_TILE.format(w="33%", pad="0 0 0 5px", value=txt(remaining) or DASH, label="Remaining",
+                         bg="#0E172D", border="", num="#6EDC82", cap="#AAB6C6")
+    )
     as_of_line = ""
     if as_of:
         as_of_line = ('\n    <div style="padding-top:8px;font-family:Calibri,\'Segoe UI\',Arial,sans-serif;'
                       'font-size:12px;color:#6C7884;">Hours as of {}</div>'.format(txt(as_of)))
     return (
         SECTION_ANCHORS["_stat_tiles"][0] + '\n  <tr>\n  <td style="padding:24px 36px 6px;">\n'
-        + month_row + agreement_row_html(content) + as_of_line
+        '    <table role="presentation" style="width:100%;border-collapse:collapse;">\n'
+        '    <tbody><tr>\n' + tiles + '    </tr>\n    </tbody></table>' + as_of_line
         + '\n  </td>\n  </tr>\n\n  '
     )
 

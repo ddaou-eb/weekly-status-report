@@ -63,7 +63,7 @@ class ManagedServicesTiles(unittest.TestCase):
     def test_under_budget(self):
         proc, html = render(dict(MANAGED, month_hours_used="12.5"))
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        for label in ("Monthly Hours", "Used This Month", "Remaining"):
+        for label in ("Monthly Budget", "Used This Month", "Remaining"):
             self.assertIn(label, html)
         self.assertIn(">30</div>", html)
         self.assertIn(">12.5</div>", html)
@@ -108,41 +108,13 @@ class ManagedServicesTiles(unittest.TestCase):
         proc, html = render(content)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("Power BI connection encountered an error", html)
-        self.assertNotIn("Monthly Hours", html)
+        self.assertNotIn("Monthly Budget", html)
         self.assertNotIn("Hours as of", html)
 
     def test_show_hours_false_still_drops_tiles(self):
         proc, html = render(dict(MANAGED, month_hours_used="12.5", show_hours=False))
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertNotIn("Monthly Hours", html)
-
-    def test_agreement_row(self):
-        proc, html = render(dict(MANAGED, month_hours_used="12.5", est_hours="480", act_hours="210.5"))
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        for label in ("Agreement Hours", "Used to Date", "% of Agreement Used"):
-            self.assertIn(label, html)
-        self.assertIn(">480</div>", html)
-        self.assertIn(">210.5</div>", html)
-        self.assertIn(">44%</div>", html)
-        self.assertNotIn("#C0392B", html)
-
-    def test_agreement_row_dropped_without_values(self):
-        proc, html = render(dict(MANAGED, month_hours_used="12.5"))
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertNotIn("Agreement Hours", html)
-
-    def test_agreement_over_total_turns_red(self):
-        proc, html = render(dict(MANAGED, month_hours_used="12.5", est_hours="480", act_hours="500"))
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn('color:#C0392B;line-height:1;">500</div>', html)
-        self.assertIn(">104%</div>", html)
-
-    def test_agreement_used_without_total_shows_dashes(self):
-        proc, html = render(dict(MANAGED, month_hours_used="12.5", act_hours="210.5"))
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn(">210.5</div>", html)
-        self.assertIn("% of Agreement Used", html)
-        self.assertNotIn("%</div>", html)
+        self.assertNotIn("Monthly Budget", html)
 
 
 INVOICES = {"rows": [{"invoice": "INV-1", "date": "Sep 1", "days": "38", "amount": "$500.00"}],

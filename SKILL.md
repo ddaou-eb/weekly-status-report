@@ -6,7 +6,7 @@ cowork:
   icon: MailTemplate
 metadata:
   pluginTitleId: T_f285202a-4f34-8a28-5144-5436a3332545
-  publishedAt: "2026-11-23T16:38:40Z"
+  publishedAt: "2026-12-01T21:30:30Z"
 ---
 
 # Weekly Status Report
@@ -97,7 +97,7 @@ include_invoices: false      # include the Outstanding Invoices section?
 show_hours_by_task: false    # include the Hours by Task table (above Outstanding Invoices)?
 hours_by_task_basis: billable  # Hours by Task counts billable time only
 show_hours: true             # show the stat tiles? Changed only when the user asks; never by a run
-managed_services: false      # true = managed services tiles: this month against monthly_budget_hours, plus agreement to date
+managed_services: false      # true = three current-month tiles against monthly_budget_hours
 monthly_budget_hours: 30     # only when managed_services is true; fixed per client, no rollover
 logo_url: ""                 # optional https-hosted logo; "" = built-in wordmark. NEVER a data: URI
 ---
@@ -151,7 +151,7 @@ On the **batch run**, do step 1 once, then repeat steps 2 through 7 per client. 
 
 6. **Pull project hours.** Read this client's **Estimated Hours**, **Actual / Billable Hours**, **% of Estimate**, and estimated completion date directly from the `powerbi_report` and `powerbi_project` saved on the profile. This is a direct read, not a search: the discovery happened at setup.
 
-   **Managed services (`managed_services: true`):** read **month-to-date hours for the `powerbi_project` project only**, from the 1st of the current calendar month through today, and pass them as `month_hours_used`. From the same project, also read **Estimated Hours** (the agreement total) as `est_hours` and **Actual Hours** to date (all hours since the agreement started) as `act_hours`; leave `est_hours` out when Power BI has it blank or zero. Do not read % of Estimate (the renderer computes % of Agreement Used) or the completion date, and do not add other projects for the same client. Note today's date as `hours_as_of`: time entered late is not counted yet, so the report shows when the hours were pulled. Pass `monthly_budget_hours` from the profile as is. No rollover from earlier months, and no month-end projection.
+   **Managed services (`managed_services: true`):** read **month-to-date hours for the `powerbi_project` project only**, from the 1st of the current calendar month through today. Do not read Estimated Hours, % of Estimate, or the completion date, and do not add other projects for the same client. Note today's date as `hours_as_of`: time entered late is not counted yet, so the report shows when the hours were pulled. Pass `monthly_budget_hours` from the profile as is. No rollover from earlier months, and no month-end projection.
 
    If the profile has no `powerbi_report` yet (an older profile, or setup could not find it), do the discovery **once** with `SearchM365(sources=["powerbi"])`, then **write both ids back to the profile** so no later run repeats the search. Never fabricate hours.
 
@@ -237,7 +237,7 @@ A navy hero header, a row of KPI stat tiles, and airy overline sections. In orde
 
 **Stat tiles** (four) — **Est. Hours**, **Actual Hours**, **% of Estimate** (navy tile, green number), **Est. Go Live** (short form, e.g. "Aug 3"). The first three come from PM Reports; a tile shows a dash when that one value is unavailable. When the whole Power BI read failed after retries, a highlighted **Power BI connection error** notice takes the tiles' place instead (see *Pull project hours*). There is no budget bar: a percentage-width fill bar cannot survive the mail pipeline (see *What the mail pipeline does to this HTML*), and the **% of Estimate** tile already carries the number.
 
-**Managed services stat tiles** (two rows of three, when the profile sets `managed_services: true`). **This month:** **Monthly Hours**, **Used This Month**, **Remaining** (navy tile, green number), for the current calendar month only. Used This Month turns red when it is over the monthly hours, with no other wording; Remaining then shows 0. **Agreement to date:** **Agreement Hours**, **Used to Date**, **% of Agreement Used** (navy tile, green number). Used to Date turns red when it is over the agreement total. The agreement row is left off when neither agreement value was read. A small **Hours as of [date]** line sits beneath both rows.
+**Managed services stat tiles** (three, when the profile sets `managed_services: true`) — **Monthly Budget**, **Used This Month**, **Remaining** (navy tile, green number), for the current calendar month only, with a small **Hours as of [date]** line beneath. Used This Month turns red when it is over the budget, with no other wording; Remaining then shows 0.
 
 **People row** — Project Manager, Lead Consultant, Account Manager, each taken from the profile where it was confirmed at setup.
 
@@ -292,7 +292,7 @@ Add `--wordmark` to force the text mark even when `logo_url` is set — it previ
 - `pct_estimate` takes either `"40%"` or `"40"`; the renderer normalizes it to `"40%"`.
 - `completion_label` and `sponsor_label` are the two captions that change by engagement type. They default to **Est. Go Live** and **Account Manager**; set them only when a project genuinely uses different words (e.g. `"Est. Completion"`, `"Project Sponsor"`).
 - `account_manager` is the third People-row name. The legacy key `sponsor` is still read, so profiles written before the relabel keep working.
-- `managed_services: true` swaps the four tiles for two rows: Monthly Hours, Used This Month, and Remaining; then Agreement Hours (`est_hours`), Used to Date (`act_hours`), and % of Agreement Used. The renderer computes Remaining, the percentage, and the red. `hours_as_of` is required whenever `month_hours_used` is set, and the build fails without it. The agreement row is dropped when `est_hours` and `act_hours` are both blank; `pct_estimate` and `completion_short` are ignored in this mode. It also relabels the header to **Managed Services Update** and the summary heading to **Current Status**, and swaps the invoice note's go-live wording for the good-standing wording, even when `show_hours` is false.
+- `managed_services: true` swaps the four tiles for Monthly Budget, Used This Month, and Remaining. The renderer computes Remaining and the red. `hours_as_of` is required whenever `month_hours_used` is set, and the build fails without it. `est_hours`, `act_hours`, `pct_estimate`, and `completion_short` are ignored in this mode. It also relabels the header to **Managed Services Update** and the summary heading to **Current Status**, and swaps the invoice note's go-live wording for the good-standing wording, even when `show_hours` is false.
 - Omit any hours value you could not read and the tile shows a dash. Omit or empty any content list to drop that whole section. Omit `invoices` to hide that section. Omit `hours_by_task` (or give it no rows) to hide the Hours by Task table; `total` is optional and is computed from the rows when left out.
 - `show_hours` is copied from the profile as is. When the tiles are on and the Power BI read failed after the retries in *Pull project hours*, set `"hours_error": true` and leave the hours values out: the tiles become the connection-error notice. With the tiles on, every hours value blank, and no `hours_error`, the build fails.
 - `next_checkpoint` renders as one bold line under the action items. Omit it and the line disappears; the action-items block still renders for the checkpoint alone if there are no open items.
