@@ -63,7 +63,7 @@ class ManagedServicesTiles(unittest.TestCase):
     def test_under_budget(self):
         proc, html = render(dict(MANAGED, month_hours_used="12.5"))
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        for label in ("Monthly Budget", "Used This Month", "Remaining"):
+        for label in ("Monthly Hours", "Used This Month", "Remaining"):
             self.assertIn(label, html)
         self.assertIn(">30</div>", html)
         self.assertIn(">12.5</div>", html)
@@ -108,13 +108,73 @@ class ManagedServicesTiles(unittest.TestCase):
         proc, html = render(content)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("Power BI connection encountered an error", html)
-        self.assertNotIn("Monthly Budget", html)
+        self.assertNotIn("Monthly Hours", html)
         self.assertNotIn("Hours as of", html)
 
     def test_show_hours_false_still_drops_tiles(self):
         proc, html = render(dict(MANAGED, month_hours_used="12.5", show_hours=False))
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertNotIn("Monthly Budget", html)
+        self.assertNotIn("Monthly Hours", html)
+
+    def test_agreement_row(self):
+        proc, html = render(dict(MANAGED, month_hours_used="12.5", est_hours="480", act_hours="210.5"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        for label in ("Agreement Hours", "Used to Date", "% of Agreement Used"):
+            self.assertIn(label, html)
+        self.assertIn(">480</div>", html)
+        self.assertIn(">210.5</div>", html)
+        self.assertIn(">44%</div>", html)
+        self.assertNotIn("#C0392B", html)
+
+    def test_agreement_row_dropped_without_values(self):
+        proc, html = render(dict(MANAGED, month_hours_used="12.5"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("Agreement Hours", html)
+
+    def test_agreement_over_total_turns_red(self):
+        proc, html = render(dict(MANAGED, month_hours_used="12.5", est_hours="480", act_hours="500"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('color:#C0392B;line-height:1;">500</div>', html)
+        self.assertIn(">104%</div>", html)
+
+    def test_agreement_used_without_total_shows_dashes(self):
+        proc, html = render(dict(MANAGED, month_hours_used="12.5", act_hours="210.5"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(">210.5</div>", html)
+        self.assertIn("% of Agreement Used", html)
+        self.assertNotIn("%</div>", html)
+
+
+INVOICES = {"rows": [{"invoice": "INV-1", "date": "Sep 1", "days": "38", "amount": "$500.00"}],
+            "total": "$500.00"}
+
+
+class ManagedServicesLabels(unittest.TestCase):
+    def test_header_and_summary_relabelled(self):
+        proc, html = render(dict(MANAGED, month_hours_used="12.5"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(">Managed Services Update</div>", html)
+        self.assertIn(">Current Status</div>", html)
+        self.assertNotIn(">Project Status Update</div>", html)
+        self.assertNotIn(">Project Summary</div>", html)
+
+    def test_labels_change_even_with_hours_off(self):
+        proc, html = render(dict(MANAGED, show_hours=False))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(">Managed Services Update</div>", html)
+        self.assertIn(">Current Status</div>", html)
+
+    def test_invoice_note_has_no_go_live(self):
+        proc, html = render(dict(MANAGED, month_hours_used="12.5", invoices=INVOICES))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("Go-Live", html)
+        self.assertIn("invoices must not be more than 30 days past due", html)
+
+    def test_standard_project_keeps_go_live_note(self):
+        proc, html = render(dict(STANDARD, invoices=INVOICES))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("complete the Go-Live phase", html)
+        self.assertIn(">Project Status Update</div>", html)
 
 
 class ThirdPersonVoice(unittest.TestCase):

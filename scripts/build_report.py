@@ -55,11 +55,16 @@ content.json schema (all keys optional unless noted):
                                             # the PM to delete it or re-run before sending.
                                             # With show_hours on, every hours value blank and
                                             # no hours_error fails the build
-  "managed_services": false,                # true -> three current-month tiles instead:
-  "monthly_budget_hours": "30",             #   Monthly Budget, Used This Month (red when
-  "month_hours_used": "12.5",               #   over budget), Remaining. No rollover.
+  "managed_services": false,                # true -> managed services tiles instead:
+  "monthly_budget_hours": "30",             #   row 1: Monthly Hours, Used This Month (red
+  "month_hours_used": "12.5",               #   when over), Remaining. No rollover.
   "hours_as_of": "October 9, 2026",         #   date the hours were pulled; required
-                                            #   whenever month_hours_used is given
+                                            #   whenever month_hours_used is given.
+                                            #   row 2: Agreement Hours (est_hours), Used to
+                                            #   Date (act_hours, red when over), % of
+                                            #   Agreement Used (computed). Dropped when both
+                                            #   est_hours and act_hours are blank.
+                                            #   Also relabels the header and summary.
   "completion_short": "Sep 30",
   "completion_label": "Est. Go Live",       # 4th tile's caption; defaults to "Est. Go Live"
   "pm": "...", "lead_consultant": "...",
@@ -80,6 +85,11 @@ content.json schema (all keys optional unless noted):
   # one, so an older content file's next_steps entries are folded into
   # action_items automatically; one without a named owner fails the build.
   "risks": [{"risk": "...", "mitigation": "..."}],   # or ["plain string", ...]
+  "hours_by_task": {                        # optional; omit to hide the section.
+     "period": "October 11 - 17, 2026",     #   last completed Sun-Sat week, from PM Reports
+     "rows": [{"task": "Data Migration", "hours": "12.5"}],
+     "total": "20.75"                       #   optional; computed from rows when omitted
+  },                                        #   renders directly above Outstanding Invoices
   "invoices": {                             # optional; omit to hide the section
      "rows": [{"invoice": "...", "date": "...", "days": "30", "amount": "$5,250.00"}],
      "total": "$10,500.00"
@@ -369,7 +379,75 @@ def signature_html(sig):
     return "\n        ".join(out)
 
 
-def invoices_html(inv):
+def _fmt_hours(v):
+    """Hours always read as 0.00 so the column lines up."""
+    try:
+        return "{:,.2f}".format(float(str(v).replace(",", "")))
+    except (TypeError, ValueError):
+        sys.exit("ERROR: hours_by_task hours must be numeric, got {!r}".format(v))
+
+
+def hours_by_task_html(hbt):
+    """Hours by Task: one row per project task for the reporting week, plus a total.
+    Billable hours only, read from PM Reports. Never invented: omit the block when
+    the read fails. Styled to match the Outstanding Invoices table."""
+    if not hbt or not hbt.get("rows"):
+        return ""
+    rows = list(hbt["rows"])
+    for r in rows:
+        if not str(r.get("task", "")).strip():
+            sys.exit("ERROR: every hours_by_task row needs a task name.")
+        _fmt_hours(r.get("hours"))
+    total = hbt.get("total")
+    if total in (None, ""):
+        total = sum(float(str(r["hours"]).replace(",", "")) for r in rows)
+    b = "border-bottom:1px solid #EEF1F4;"
+    body = []
+    for r in rows:
+        body.append(
+            '<tr>'
+            '<td style="padding:10px 12px;font-size:14px;color:#0E172D;{b}">{task}</td>'
+            '<td align="right" style="padding:10px 12px;font-size:14px;color:#0E172D;font-weight:700;{b}">{hours}</td>'
+            '</tr>'.format(b=b, task=txt(r["task"]), hours=_fmt_hours(r["hours"])))
+    body.append(
+        '<tr><td style="background-color:#F6F6F6;padding:10px 12px;font-size:13px;'
+        'font-weight:700;color:#0E172D;border-top:1px solid #E4E7EC;">Total Hours</td>'
+        '<td align="right" style="background-color:#F6F6F6;padding:10px 12px;font-size:14px;'
+        'font-weight:700;color:#0E172D;border-top:1px solid #E4E7EC;">{}</td></tr>'.format(_fmt_hours(total)))
+    period = hbt.get("period")
+    if period:
+        intro = ('    <p style="margin:12px 0 16px;font-family:Calibri,\'Segoe UI\',Arial,sans-serif;font-size:13px;'
+                 'line-height:1.55;color:#4A555F;">Billable hours by project task for {}.</p>\n'.format(txt(period)))
+    else:
+        intro = '    <div style="height:14px;line-height:14px;font-size:0;">&nbsp;</div>\n'
+    return (
+        '  <!-- ===== HOURS BY TASK ===== -->\n'
+        '  <tr>\n  <td style="padding:26px 36px 0;">\n'
+        '    <table role="presentation" style="border-collapse:collapse;"><tbody><tr><td '
+        'style="padding:0;font-family:\'Segoe UI\',Arial,sans-serif;font-size:12px;font-weight:600;letter-spacing:0.1em;'
+        'text-transform:uppercase;color:#0E172D;">Hours by Task</td></tr>\n'
+        '    <tr><td style="padding:7px 0 0;"><div style="width:40px;height:3px;background-color:#6EDC82;'
+        'font-size:0;line-height:0;">&nbsp;</div></td></tr></tbody></table>\n'
+        + intro +
+        '    <table role="presentation" style="width:100%;border:1px solid #E4E7EC;border-collapse:collapse;'
+        'font-family:Calibri,\'Segoe UI\',Arial,sans-serif;">\n'
+        '      <tbody><tr>\n'
+        '        <td style="background-color:#0E172D;padding:9px 12px;font-size:11px;font-weight:600;'
+        'letter-spacing:0.04em;text-transform:uppercase;color:#FFFFFF;">Project Task</td>\n'
+        '        <td align="right" style="background-color:#0E172D;padding:9px 12px;font-size:11px;'
+        'font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:#FFFFFF;">Hours</td>\n'
+        '      </tr>\n      ' + "\n      ".join(body) + '\n      </tbody>\n    </table>\n  </td>\n  </tr>\n\n  ')
+
+
+PROJECT_INVOICE_NOTE = ("all due payments must be current in order to complete the Go-Live phase "
+                        "of Eide Bailly projects.")
+# Managed services has no go-live. Wording follows the payment terms in the firm's
+# managed services agreement (Net 30; good standing means nothing over 30 days past due).
+MANAGED_INVOICE_NOTE = ("to keep managed services in good standing, invoices must not be more "
+                        "than 30 days past due.")
+
+
+def invoices_html(inv, managed=False):
     if not inv or not inv.get("rows"):
         return ""
     rows = list(inv["rows"])
@@ -399,8 +477,8 @@ def invoices_html(inv):
         '    <tr><td style="padding:7px 0 0;"><div style="width:40px;height:3px;background-color:#6EDC82;'
         'font-size:0;line-height:0;">&nbsp;</div></td></tr></tbody></table>\n'
         '    <p style="margin:12px 0 0;font-family:Calibri,\'Segoe UI\',Arial,sans-serif;font-size:13px;'
-        'line-height:1.55;color:#C0392B;"><strong>Please note:</strong> all due '
-        'payments must be current in order to complete the Go-Live phase of Eide Bailly projects.</p>\n'
+        'line-height:1.55;color:#C0392B;"><strong>Please note:</strong> '
+        + (MANAGED_INVOICE_NOTE if managed else PROJECT_INVOICE_NOTE) + '</p>\n'
         '    <p style="margin:10px 0 16px;font-family:Calibri,\'Segoe UI\',Arial,sans-serif;font-size:13px;'
         'line-height:1.55;color:#4A555F;">The table below lists open invoices for '
         'this project. Invoices 30 days past due accrue a 1.0% late fee. For a statement or copies, contact '
@@ -420,6 +498,23 @@ def invoices_html(inv):
         '        <td align="right" style="background-color:#0E172D;padding:9px 12px;font-size:11px;'
         'font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:#FFFFFF;">Amount Due</td>\n'
         '      </tr>\n      ' + "\n      ".join(body) + '\n      </tbody>\n    </table>\n  </td>\n  </tr>')
+
+
+MANAGED_LABELS = (
+    ('color:#8ADC9A;">Project Status Update</div>', 'color:#8ADC9A;">Managed Services Update</div>'),
+    ('color:#43A862;">Project Summary</div>', 'color:#43A862;">Current Status</div>'),
+)
+
+
+def apply_managed_labels(html):
+    """Managed services is ongoing work, not a project with a finish line, so the
+    header eyebrow and the summary heading say so."""
+    for old, new in MANAGED_LABELS:
+        if old not in html:
+            sys.exit("ERROR: template label not found: {!r}. The template and this "
+                     "renderer are out of sync.".format(old))
+        html = html.replace(old, new, 1)
+    return html
 
 
 def drop_between(html, start, end):
@@ -461,9 +556,44 @@ def fmt_hours(n):
     return "{:.2f}".format(n).rstrip("0").rstrip(".")
 
 
+MS_GREY = dict(bg="#F6F6F6", border="border:1px solid #E4E7EC;", num="#0E172D", cap="#6C7884")
+MS_NAVY = dict(bg="#0E172D", border="", num="#6EDC82", cap="#AAB6C6")
+
+
+def ms_tile_row(first, second, third):
+    """One row of three tiles; each argument is (value, label, colours)."""
+    tiles = "".join(
+        MS_TILE.format(w=w, pad=pad, value=value, label=label, **colours)
+        for (value, label, colours), (w, pad) in zip(
+            (first, second, third), (("33%", "0 5px 0 0"), ("34%", "0 5px"), ("33%", "0 0 0 5px"))))
+    return ('    <table role="presentation" style="width:100%;border-collapse:collapse;">\n'
+            '    <tbody><tr>\n' + tiles + '    </tr>\n    </tbody></table>')
+
+
+def agreement_row_html(content):
+    """Agreement to date: the managed services project's Estimated Hours (the agreement
+    total) and Actual Hours (used since the agreement started), from PM Reports. Dropped
+    when neither was supplied, so profiles without an agreement total read as before."""
+    total_raw = str(content.get("est_hours") or "").strip()
+    used_raw = str(content.get("act_hours") or "").strip()
+    if not total_raw and not used_raw:
+        return ""
+    total = hours_number("est_hours", total_raw) if total_raw else None
+    used = hours_number("act_hours", used_raw) if used_raw else None
+    both = total is not None and used is not None
+    pct = "{:.0f}%".format(used / total * 100) if both and total > 0 else ""
+    over = both and used > total
+    return '\n    <div style="height:10px;line-height:10px;font-size:0;">&nbsp;</div>\n' + ms_tile_row(
+        (txt(fmt_hours(total)) if total is not None else DASH, "Agreement Hours", MS_GREY),
+        (txt(fmt_hours(used)) if used is not None else DASH, "Used to Date",
+         dict(MS_GREY, num=OVER_BUDGET_RED if over else "#0E172D")),
+        (txt(pct) or DASH, "% of Agreement Used", MS_NAVY))
+
+
 def managed_tiles_html(content):
-    """Managed services stat tiles: the current calendar month only, against a
-    fixed monthly budget. The firm's rollover policy is deliberately ignored."""
+    """Managed services stat tiles. Row one is the current calendar month against a
+    fixed monthly allocation; the firm's rollover policy is deliberately ignored.
+    Row two, when supplied, is the agreement to date."""
     budget_raw = str(content.get("monthly_budget_hours") or "").strip()
     used_raw = str(content.get("month_hours_used") or "").strip()
     budget = hours_number("monthly_budget_hours", budget_raw) if budget_raw else None
@@ -475,23 +605,18 @@ def managed_tiles_html(content):
 
     over = budget is not None and used is not None and used > budget
     remaining = fmt_hours(max(budget - used, 0)) if budget is not None and used is not None else ""
-    grey = dict(bg="#F6F6F6", border="border:1px solid #E4E7EC;", num="#0E172D", cap="#6C7884")
-    tiles = (
-        MS_TILE.format(w="33%", pad="0 5px 0 0", value=txt(fmt_hours(budget)) if budget is not None else DASH,
-                       label="Monthly Budget", **grey)
-        + MS_TILE.format(w="34%", pad="0 5px", value=txt(fmt_hours(used)) if used is not None else DASH,
-                         label="Used This Month", **dict(grey, num=OVER_BUDGET_RED if over else "#0E172D"))
-        + MS_TILE.format(w="33%", pad="0 0 0 5px", value=txt(remaining) or DASH, label="Remaining",
-                         bg="#0E172D", border="", num="#6EDC82", cap="#AAB6C6")
-    )
+    month_row = ms_tile_row(
+        (txt(fmt_hours(budget)) if budget is not None else DASH, "Monthly Hours", MS_GREY),
+        (txt(fmt_hours(used)) if used is not None else DASH, "Used This Month",
+         dict(MS_GREY, num=OVER_BUDGET_RED if over else "#0E172D")),
+        (txt(remaining) or DASH, "Remaining", MS_NAVY))
     as_of_line = ""
     if as_of:
         as_of_line = ('\n    <div style="padding-top:8px;font-family:Calibri,\'Segoe UI\',Arial,sans-serif;'
                       'font-size:12px;color:#6C7884;">Hours as of {}</div>'.format(txt(as_of)))
     return (
         SECTION_ANCHORS["_stat_tiles"][0] + '\n  <tr>\n  <td style="padding:24px 36px 6px;">\n'
-        '    <table role="presentation" style="width:100%;border-collapse:collapse;">\n'
-        '    <tbody><tr>\n' + tiles + '    </tr>\n    </tbody></table>' + as_of_line
+        + month_row + agreement_row_html(content) + as_of_line
         + '\n  </td>\n  </tr>\n\n  '
     )
 
@@ -768,6 +893,9 @@ def main():
 
     html = TEMPLATE.read_text(encoding="utf-8")
     html = html.split("</html>", 1)[0] + "</html>"  # drop trailing maintainer note
+    managed = content.get("managed_services") is True
+    if managed:
+        html = apply_managed_labels(html)
 
     # --wordmark forces the text mark even when logo_url is set (useful to
     # preview what a recipient blocking remote images will see).
@@ -788,7 +916,7 @@ def main():
         at = html.find(SECTION_ANCHORS["_stat_tiles"][0])
         html = drop_between(html, *SECTION_ANCHORS["_stat_tiles"])
         html = html[:at] + hours_error_html() + html[at:]
-    elif content.get("managed_services") is True:
+    elif managed:
         at = html.find(SECTION_ANCHORS["_stat_tiles"][0])
         html = drop_between(html, *SECTION_ANCHORS["_stat_tiles"])
         html = html[:at] + managed_tiles_html(content) + html[at:]
@@ -822,7 +950,10 @@ def main():
         "[[ACTION_ITEMS]]": checks(content.get("action_items", [])),
         "[[NEXT_CHECKPOINT]]": next_checkpoint_html(content.get("next_checkpoint")),
         "[[RISKS]]": risks_html(content.get("risks", [])),
-        "[[INVOICES_BLOCK]]": invoices_html(content.get("invoices")),
+        # Hours by Task sits directly above Outstanding Invoices, so it rides the
+        # same slot: no template change, and either block can appear on its own.
+        "[[INVOICES_BLOCK]]": (hours_by_task_html(content.get("hours_by_task"))
+                               + invoices_html(content.get("invoices"), managed)),
         "[[SIGNATURE]]": signature_html(sig),
     }
     for key, value in repl.items():
